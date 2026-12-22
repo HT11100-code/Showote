@@ -43,6 +43,12 @@ Safariでアプリを開く → 共有ボタン → **ホーム画面に追加**
 
 ## セキュリティ
 
+> [!WARNING]
+> **このアプリを公開する GitHub アカウントでは、ほかのサイトを GitHub Pages で公開しないでください。**
+> 同じアカウントの Pages のサイトは、すべて `https://<ユーザー名>.github.io` という同じサイト（同一オリジン）として扱われます。そのため、ほかのサイトのスクリプトから、このアプリが端末に保存したトークン（localStorage）とノート（IndexedDB）を読めてしまいます。
+> ほかにも Pages を使いたいときは、このアプリを専用の GitHub アカウント（または Organization）で公開するか、独自ドメインで公開してください。
+> アプリは1日1回、同じアカウントのほかの公開リポジトリで Pages が有効になっていないかを確認します（トークンは使わず、公開情報だけを見ます）。見つかったときは画面の上に警告を出します。設定画面の「今すぐ確認」で手動でも確認できます。
+
 - トークンはその端末のブラウザ内（localStorage）にだけ保存され、api.github.com にだけ送信されます
 - 本番ビルドには Content-Security-Policy を設定し、通信先を GitHub API に限定しています
 - ノートのHTMLは DOMPurify で無害化してから表示します
@@ -67,3 +73,4 @@ npm run icons    # アイコンを作り直す
 2. リポジトリの **Settings → Pages → Build and deployment → Source** を **GitHub Actions** にする
 3. `main` に push すると `.github/workflows/deploy.yml` がテスト・ビルドして公開します
 4. 公開先：`https://<ユーザー名>.github.io/<リポジトリ名>/`
+5. **このアカウントでは、ほかのリポジトリで Pages を有効にしない**（上の「セキュリティ」を参照）

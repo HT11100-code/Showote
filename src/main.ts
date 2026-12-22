@@ -6,6 +6,7 @@ import { buildTree, IMAGE_EXT, mimeFor, VaultIndex, type TreeNode, type VaultFil
 import { enhance, escapeHtml, footnoteTarget, noteHref, parseWiki, renderMarkdown, slugify, splitFrontmatter, WIKILINK_RE } from './markdown';
 import { renderRich } from './rich';
 import { mountCanvas, parseCanvas, type CanvasView } from './canvas';
+import { hostingSite, loadPagesCheck, runPagesCheck, type PagesCheckResult } from './pagescheck';
 
 /* ---------- State ---------- */
 
@@ -44,6 +45,42 @@ function errorMessage(e: unknown): string {
   if (e instanceof GitHubError) return e.message;
   if (e instanceof TypeError) return 'ネットワークに接続できません。オフラインの可能性があります。';
   return e instanceof Error ? e.message : String(e);
+}
+
+/* ---------- GitHub Pages check ---------- */
+
+const alertEl = $('#securityAlert');
+
+/** Shows a persistent warning while other Pages sites share this app's origin. */
+function renderPagesAlert(result: PagesCheckResult | null): void {
+  if (!result || !result.others.length) {
+    alertEl.hidden = true;
+    alertEl.replaceChildren();
+    return;
+  }
+  const names = result.others.map((n) => `<code>${escapeHtml(n)}</code>`).join('、');
+  alertEl.innerHTML = `
+    <div class="security-alert-box">
+      <strong>注意：このアカウントでは、Showote 以外にも GitHub Pages で公開しているサイトがあります</strong>
+      <p>対象：${names}</p>
+      <p>同じアカウントの Pages のサイトは、ブラウザからは同じサイトとして扱われます。そのサイトのスクリプトから、この端末に保存したトークンとノートを読まれるおそれがあります。不要なら、そのリポジトリの Pages を無効にしてください（Settings → Pages）。心当たりがなければ、GitHub でトークンを削除（Revoke）してください。</p>
+      <div class="row"><button class="btn" type="button" data-recheck>無効にしたので再確認</button></div>
+    </div>`;
+  alertEl.hidden = false;
+  alertEl.querySelector('[data-recheck]')!.addEventListener('click', async () => {
+    const r = await runPagesCheck(true);
+    renderPagesAlert(r);
+    setStatus(r && !r.others.length ? 'ほかの Pages のサイトは見つかりませんでした' : '確認しました');
+  });
+}
+
+function describePagesCheck(result: PagesCheckResult | null): { text: string; kind: '' | 'ok' | 'error' } {
+  if (!hostingSite(location)) return { text: 'この環境（github.io 以外）では確認しません。', kind: '' };
+  if (!result) return { text: 'まだ確認できていません（オフラインの可能性があります）。', kind: '' };
+  const when = new Date(result.checkedAt).toLocaleString('ja-JP');
+  return result.others.length
+    ? { text: `ほかの Pages のサイトがあります：${result.others.join('、')}（${when} に確認）`, kind: 'error' }
+    : { text: `ほかの Pages のサイトはありません（${when} に確認）`, kind: 'ok' };
 }
 
 /* ---------- Data access ---------- */
@@ -648,6 +685,12 @@ function viewSettings(message = ''): void {
           <input name="token" type="password" value="${escapeHtml(c.token)}" placeholder="github_pat_..." autocapitalize="off" autocomplete="off" spellcheck="false">
         </label>
         <p class="hint">トークンはこの端末のブラウザ内にだけ保存され、GitHub（api.github.com）にだけ送信されます。公開リポジトリなら空欄で使えます。</p>
+        <div class="notice">
+          <b>このアプリを公開しているGitHubアカウントでは、ほかのサイトを GitHub Pages で公開しないでください。</b>
+          同じアカウントの Pages のサイトはブラウザから同じサイトとして扱われ、そのサイトからトークンと保存済みのノートを読まれるおそれがあります。アプリは1日1回この点を自動で確認し、見つかったときは画面の上に警告を出します。
+          <p class="pages-check" id="pagesCheck"></p>
+          <button class="btn" id="pagesRecheck" type="button">今すぐ確認</button>
+        </div>
         <button class="btn primary" type="submit">保存して接続</button>
         <p class="form-result" id="formResult"></p>
       </form>
@@ -670,6 +713,24 @@ function viewSettings(message = ''): void {
         <button class="btn danger" id="resetAll" type="button">設定とデータをすべて削除</button>
       </div>
     </section>`;
+
+  const pagesEl = main.querySelector<HTMLElement>('#pagesCheck')!;
+  const showPagesCheck = (r: PagesCheckResult | null) => {
+    const d = describePagesCheck(r);
+    pagesEl.textContent = d.text;
+    pagesEl.className = `pages-check ${d.kind}`;
+  };
+  showPagesCheck(loadPagesCheck());
+  const recheck = main.querySelector<HTMLButtonElement>('#pagesRecheck')!;
+  recheck.hidden = !hostingSite(location);
+  recheck.addEventListener('click', async () => {
+    recheck.disabled = true;
+    pagesEl.textContent = '確認しています…';
+    const r = await runPagesCheck(true);
+    recheck.disabled = false;
+    showPagesCheck(r);
+    renderPagesAlert(r);
+  });
 
   const form = main.querySelector<HTMLFormElement>('#settingsForm')!;
   const result = main.querySelector<HTMLElement>('#formResult')!;
@@ -716,6 +777,7 @@ function viewSettings(message = ''): void {
     cache.clearRecent();
     clearConfig();
     localStorage.removeItem('showote.openFolders');
+    localStorage.removeItem('showote.pagesCheck');
     config = null;
     gh = null;
     index = null;
@@ -803,3 +865,6 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 route();
+// Show the last known result at once, then refresh it (at most once a day).
+renderPagesAlert(hostingSite(location) ? loadPagesCheck() : null);
+void runPagesCheck().then(renderPagesAlert);

@@ -1087,3 +1087,57 @@ body.canvas-mode #main {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* ---------- Security alert (other GitHub Pages sites on the same origin) ---------- */
+
+.security-alert {
+  max-width: 820px;
+  margin: 12px auto 0;
+  padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+}
+
+.security-alert[hidden] {
+  display: none;
+}
+
+.security-alert-box {
+  padding: 12px 14px;
+  border: 1px solid var(--danger);
+  border-left-width: 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg));
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.security-alert-box strong {
+  color: var(--danger);
+}
+
+.security-alert-box p {
+  margin: 4px 0 0;
+}
+
+.security-alert-box .row {
+  margin-top: 8px;
+}
+
+.pages-check {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.pages-check.ok {
+  color: var(--ok);
+}
+
+.pages-check.error {
+  color: var(--danger);
+}
+
+@media (min-width: 960px) {
+  .security-alert {
+    margin-left: calc(var(--sidebar-w) + max(24px, (100vw - var(--sidebar-w) - 820px) / 2));
+    margin-right: auto;
+  }
+}
