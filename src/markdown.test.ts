@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enhance, extractSection, parseWiki, renderMarkdown } from './markdown';
+import { enhance, extractSection, footnoteTarget, parseWiki, renderMarkdown } from './markdown';
 import { VaultIndex } from './vault';
 
 const index = new VaultIndex(
@@ -105,5 +105,23 @@ describe('extractSection', () => {
   it('returns the section under a heading', () => {
     const body = '# A\na\n## B\nb\n### C\nc\n## D\nd';
     expect(extractSection(body, 'B')).toBe('## B\nb\n### C\nc');
+  });
+
+  it('finds footnote targets within the same note only', () => {
+    const outer = document.createElement('div');
+    outer.className = 'markdown-body';
+    outer.innerHTML = renderMarkdown('a[^1] b[^1]\n\n![[x]]\n\n[^1]: note', ctx).html;
+    const embed = document.createElement('div');
+    embed.className = 'markdown-body';
+    embed.innerHTML = renderMarkdown('c[^1]\n\n[^1]: embedded', ctx).html;
+    outer.prepend(embed);
+    const refs = outer.querySelectorAll(':scope > p a[href="#fn1"]');
+    expect(footnoteTarget(refs[0])!.textContent).toContain('note');
+    expect(footnoteTarget(embed.querySelector('a[href="#fn1"]')!)!.textContent).toContain('embedded');
+    const back = outer.querySelector(':scope > section a[href="#fnref1:1"]')!;
+    expect(footnoteTarget(back)!.id).toBe('fnref1:1');
+    const other = document.createElement('a');
+    other.setAttribute('href', '#/n/x');
+    expect(footnoteTarget(other)).toBeNull();
   });
 });

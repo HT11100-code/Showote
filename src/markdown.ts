@@ -389,6 +389,26 @@ function transformCallout(bq: Element): void {
   bq.replaceWith(box);
 }
 
+const FOOTNOTE_HREF = /^#fn(?:ref)?\d+(?::\d+)?$/;
+
+/**
+ * Footnote links (#fn1, #fnref1, #fnref1:1) are in-page anchors, but the app's hash router would treat
+ * them as routes. Finds the element a footnote link points to within the same rendered note
+ * (embeds and canvas cards have their own footnotes with the same ids).
+ */
+export function footnoteTarget(link: Element): HTMLElement | null {
+  const href = link.getAttribute('href') ?? '';
+  if (!FOOTNOTE_HREF.test(href)) return null;
+  const scope = link.closest('.markdown-body');
+  if (!scope) return null;
+  const id = href.slice(1);
+  return (
+    Array.from(scope.querySelectorAll<HTMLElement>('[id]')).find(
+      (el) => el.id === id && el.closest('.markdown-body') === scope,
+    ) ?? null
+  );
+}
+
 /** DOM post-processing after the sanitized HTML is inserted: heading anchors and callouts. */
 export function enhance(root: HTMLElement): void {
   root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => {

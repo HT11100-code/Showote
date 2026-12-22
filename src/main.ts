@@ -3,7 +3,7 @@ import { clearConfig, loadConfig, normalizeRepoInput, saveConfig, type Config } 
 import { GitHub, GitHubError } from './github';
 import * as cache from './cache';
 import { buildTree, IMAGE_EXT, mimeFor, VaultIndex, type TreeNode, type VaultFile } from './vault';
-import { enhance, escapeHtml, noteHref, parseWiki, renderMarkdown, slugify, splitFrontmatter, WIKILINK_RE } from './markdown';
+import { enhance, escapeHtml, footnoteTarget, noteHref, parseWiki, renderMarkdown, slugify, splitFrontmatter, WIKILINK_RE } from './markdown';
 import { renderRich } from './rich';
 import { mountCanvas, parseCanvas, type CanvasView } from './canvas';
 
@@ -786,6 +786,13 @@ $('#refreshBtn').addEventListener('click', async () => {
   } finally {
     btn.classList.remove('spinning');
   }
+});
+// Footnote links scroll within the note instead of changing the route.
+document.addEventListener('click', (e) => {
+  const link = (e.target as Element | null)?.closest?.('a[href^="#fn"]');
+  if (!link) return;
+  e.preventDefault();
+  footnoteTarget(link)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 });
 window.addEventListener('hashchange', route);
 window.addEventListener('online', () => setStatus('オンラインに戻りました'));

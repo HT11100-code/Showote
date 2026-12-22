@@ -1,7 +1,7 @@
 {
   "name": "showote",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "Read-only web viewer for an Obsidian vault stored in a private GitHub repository",
   "scripts": {
