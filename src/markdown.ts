@@ -104,6 +104,73 @@ function tagRule(state: StateInline, silent: boolean): boolean {
   return true;
 }
 
+/** Inline math: $...$ (Obsidian rules: no space just inside the dollars, no digit right after the closing one) and $$...$$. */
+function mathInlineRule(state: StateInline, silent: boolean): boolean {
+  const src: string = state.src;
+  const start: number = state.pos;
+  if (src.charCodeAt(start) !== 0x24 /* $ */) return false;
+  const display = src.charCodeAt(start + 1) === 0x24;
+  const open = display ? 2 : 1;
+  const first = src[start + open];
+  if (!first || /\s/.test(first) || first === '$') return false;
+  let end = start + open;
+  for (;;) {
+    end = src.indexOf(display ? '$$' : '$', end);
+    if (end < 0) return false;
+    if (src[end - 1] === '\\') {
+      end++;
+      continue;
+    }
+    if (!display && (/\s/.test(src[end - 1]) || /\d/.test(src[end + 1] ?? ''))) {
+      end++;
+      continue;
+    }
+    break;
+  }
+  if (!silent) {
+    const token = state.push(display ? 'math_inline_display' : 'math_inline', '', 0);
+    token.content = src.slice(start + open, end);
+  }
+  state.pos = end + open;
+  return true;
+}
+
+/** Block math: a paragraph that starts with $$ and ends with $$ (on the same or a later line). */
+function mathBlockRule(state: any, startLine: number, endLine: number, silent: boolean): boolean {
+  const pos = state.bMarks[startLine] + state.tShift[startLine];
+  const max = state.eMarks[startLine];
+  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+  if (state.src.slice(pos, pos + 2) !== '$$') return false;
+  const firstLine: string = state.src.slice(pos + 2, max);
+  let content = '';
+  let next = startLine;
+  let found = false;
+  if (firstLine.trim().length >= 2 && firstLine.trimEnd().endsWith('$$')) {
+    content = firstLine.trimEnd().slice(0, -2);
+    found = true;
+  } else {
+    const lines = [firstLine];
+    for (next = startLine + 1; next < endLine; next++) {
+      const line: string = state.src.slice(state.bMarks[next] + state.tShift[next], state.eMarks[next]);
+      if (line.trimEnd().endsWith('$$')) {
+        lines.push(line.trimEnd().slice(0, -2));
+        found = true;
+        break;
+      }
+      lines.push(line);
+    }
+    content = lines.join('\n');
+  }
+  if (!found) return false;
+  if (silent) return true;
+  state.line = next + 1;
+  const token = state.push('math_block', 'div', 0);
+  token.block = true;
+  token.content = content.trim();
+  token.map = [startLine, state.line];
+  return true;
+}
+
 function createParser(ctx: RenderContext): InstanceType<typeof MarkdownIt> {
   // Obsidian treats a single newline as a line break by default, hence breaks: true.
   const md = new MarkdownIt({ html: true, linkify: true, breaks: true });
@@ -111,6 +178,26 @@ function createParser(ctx: RenderContext): InstanceType<typeof MarkdownIt> {
 
   md.inline.ruler.before('link', 'wikilink', wikilinkRule);
   md.inline.ruler.before('link', 'tag', tagRule);
+  md.inline.ruler.after('escape', 'math_inline', mathInlineRule);
+  md.block.ruler.before('fence', 'math_block', mathBlockRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+
+  // Math is emitted as placeholders and typeset after sanitizing (see rich.ts), so DOMPurify never sees KaTeX output.
+  const mathSpan = (tex: string, display: boolean) =>
+    `<span class="math ${display ? 'math-display' : 'math-inline'}" data-tex="${escapeHtml(tex)}">${escapeHtml(display ? `$$${tex}$$` : `$${tex}$`)}</span>`;
+  md.renderer.rules.math_inline = (tokens: Tokens, idx: number) => mathSpan(tokens[idx].content, false);
+  md.renderer.rules.math_inline_display = (tokens: Tokens, idx: number) => mathSpan(tokens[idx].content, true);
+  md.renderer.rules.math_block = (tokens: Tokens, idx: number) =>
+    `<div class="math math-block" data-tex="${escapeHtml(tokens[idx].content)}">${escapeHtml(`$$${tokens[idx].content}$$`)}</div>\n`;
+
+  // ```mermaid fences become placeholders rendered later by Mermaid (lazy-loaded).
+  const defaultFence = md.renderer.rules.fence!;
+  md.renderer.rules.fence = (tokens: Tokens, idx: number, opts: any, env: any, self: any) => {
+    const lang = String(tokens[idx].info || '').trim().split(/\s+/)[0].toLowerCase();
+    if (lang === 'mermaid') {
+      return `<div class="mermaid-block" data-state="pending"><pre class="mermaid-src"><code>${escapeHtml(tokens[idx].content)}</code></pre></div>\n`;
+    }
+    return defaultFence(tokens, idx, opts, env, self);
+  };
 
   md.renderer.rules.wikilink = (tokens: Tokens, idx: number) => {
     const { target, alias, heading } = tokens[idx].meta as WikiParts;

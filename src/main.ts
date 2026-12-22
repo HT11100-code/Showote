@@ -4,6 +4,8 @@ import { GitHub, GitHubError } from './github';
 import * as cache from './cache';
 import { buildTree, IMAGE_EXT, mimeFor, VaultIndex, type TreeNode, type VaultFile } from './vault';
 import { enhance, escapeHtml, noteHref, parseWiki, renderMarkdown, slugify, splitFrontmatter, WIKILINK_RE } from './markdown';
+import { renderRich } from './rich';
+import { mountCanvas, parseCanvas, type CanvasView } from './canvas';
 
 /* ---------- State ---------- */
 
@@ -16,6 +18,10 @@ const texts = new Map<string, string>(); // path -> note text (filled on demand)
 let allTextsLoaded = false;
 let objectUrls: string[] = [];
 let routeToken = 0;
+let canvasView: CanvasView | null = null;
+
+/** Notes and canvases are shown in the sidebar; other files are reached through links and embeds. */
+const browsable = () => (index ? index.files.filter((f) => f.ext === 'md' || f.ext === 'canvas') : []);
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const main = $('#main');
@@ -128,6 +134,8 @@ async function loadAllTexts(onProgress?: (done: number, total: number) => void):
 
 const ICON_FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2h8.4A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 const ICON_NOTE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+const ICON_CANVAS =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14" y="14" width="7" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 7h3a2 2 0 0 1 2 2v5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 
 function renderTree(): void {
   if (!index) {
@@ -137,14 +145,15 @@ function renderTree(): void {
   const open = cache.getOpenFolders();
   const renderNode = (n: TreeNode): string => {
     if (n.file) {
-      return `<a class="tree-note" href="${noteHref(n.path)}" data-path="${escapeHtml(n.path)}">${ICON_NOTE}<span>${escapeHtml(n.name)}</span></a>`;
+      const icon = n.file.ext === 'canvas' ? ICON_CANVAS : ICON_NOTE;
+      return `<a class="tree-note" href="${noteHref(n.path)}" data-path="${escapeHtml(n.path)}">${icon}<span>${escapeHtml(n.name)}</span></a>`;
     }
     return `<details class="tree-folder" data-folder="${escapeHtml(n.path)}"${open.has(n.path) ? ' open' : ''}>
       <summary>${ICON_FOLDER}<span>${escapeHtml(n.name)}</span></summary>
       <div class="tree-children">${n.children.map(renderNode).join('')}</div>
     </details>`;
   };
-  const root = buildTree(index.notes);
+  const root = buildTree(browsable());
   treeEl.innerHTML = root.children.length ? root.children.map(renderNode).join('') : '<p class="muted pad">ノートがありません</p>';
   treeEl.querySelectorAll<HTMLDetailsElement>('details.tree-folder').forEach((d) =>
     d.addEventListener('toggle', () => cache.setFolderOpen(d.dataset.folder!, d.open)),
@@ -203,9 +212,9 @@ function viewHome(): void {
   const recent = cache
     .getRecent()
     .map((p) => index!.get(p))
-    .filter((f): f is VaultFile => !!f && f.ext === 'md')
+    .filter((f): f is VaultFile => !!f && (f.ext === 'md' || f.ext === 'canvas'))
     .slice(0, 8);
-  const top = buildTree(index.notes).children.filter((n) => !n.file);
+  const top = buildTree(browsable()).children.filter((n) => !n.file);
   main.innerHTML = `
     <section class="home">
       <h1 class="home-title">${escapeHtml(config!.repo)}</h1>
@@ -288,7 +297,7 @@ async function fillEmbeds(root: HTMLElement): Promise<void> {
         }</a><div class="embed-body markdown-body">${html}</div>`;
         const body = el.querySelector<HTMLElement>('.embed-body')!;
         enhance(body);
-        await fillImages(body);
+        await Promise.all([fillImages(body), renderRich(body)]);
       } catch {
         el.innerHTML = `<span class="unresolved">${escapeHtml(f.name)}</span>`;
       }
@@ -351,6 +360,111 @@ function breadcrumb(path: string): string {
   return parts.length ? `<div class="breadcrumb">${parts.map(escapeHtml).join(' <span>/</span> ')}</div>` : '';
 }
 
+/** Floating table of contents for notes with two or more headings. */
+function renderOutline(article: HTMLElement, body: HTMLElement, file: VaultFile): void {
+  const headings = Array.from(body.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).filter(
+    (h) => !h.closest('.embed-note, .callout') && h.textContent?.trim(),
+  );
+  if (headings.length < 2) return;
+  const top = Math.min(...headings.map((h) => Number(h.tagName[1])));
+  const items = headings
+    .map(
+      (h, i) =>
+        `<li class="outline-l${Number(h.tagName[1]) - top}"><button type="button" data-i="${i}">${escapeHtml(h.textContent ?? '')}</button></li>`,
+    )
+    .join('');
+  const wrap = document.createElement('div');
+  wrap.className = 'outline';
+  wrap.innerHTML = `
+    <div class="outline-panel" hidden>
+      <div class="outline-head">目次</div>
+      <ol>${items}</ol>
+    </div>
+    <button type="button" class="outline-fab" aria-label="目次を開く" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>目次</span>
+    </button>`;
+  article.appendChild(wrap);
+  const fab = wrap.querySelector<HTMLButtonElement>('.outline-fab')!;
+  const panel = wrap.querySelector<HTMLElement>('.outline-panel')!;
+  const toggle = (open: boolean) => {
+    panel.hidden = !open;
+    fab.setAttribute('aria-expanded', String(open));
+  };
+  fab.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggle(!!panel.hidden);
+  });
+  panel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-i]');
+    if (!btn) return;
+    const h = headings[Number(btn.dataset.i)];
+    toggle(false);
+    h.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    history.replaceState(null, '', noteHref(file.path, h.textContent ?? ''));
+  });
+  article.addEventListener('click', () => toggle(false));
+}
+
+async function viewCanvas(file: VaultFile, token: number): Promise<void> {
+  const text = await getText(file);
+  if (token !== routeToken || !index) return;
+  const data = parseCanvas(text);
+  cache.pushRecent(file.path);
+  document.body.classList.add('canvas-mode');
+  main.innerHTML = `
+    <div class="canvas-head">
+      ${breadcrumb(file.path)}
+      <h1 class="note-title">${escapeHtml(file.name)}</h1>
+      <p class="muted canvas-hint">ドラッグで移動・ピンチで拡大縮小（${data.nodes.length} カード）</p>
+    </div>
+    <div class="canvas-host"></div>`;
+  const idx = index;
+  const renderNoteInto = (el: HTMLElement, f: VaultFile, heading?: string) => {
+    getText(f)
+      .then((t) => {
+        el.innerHTML = renderMarkdown(t, { index: idx, path: f.path, allowEmbeds: false }, heading).html;
+        enhance(el);
+        void fillImages(el);
+        void renderRich(el);
+      })
+      .catch(() => (el.textContent = '読み込めませんでした'));
+  };
+  canvasView = mountCanvas(main.querySelector<HTMLElement>('.canvas-host')!, data, {
+    renderText(el, md) {
+      el.innerHTML = renderMarkdown(md, { index: idx, path: file.path, allowEmbeds: false }).html;
+      enhance(el);
+      void fillImages(el);
+      void renderRich(el);
+    },
+    renderFile(el, path, subpath) {
+      const f = idx.get(path) ?? idx.resolve(path, file.path);
+      if (!f) {
+        el.innerHTML = `<span class="unresolved">${escapeHtml(path)}</span>`;
+        return;
+      }
+      if (IMAGE_EXT.has(f.ext)) {
+        const img = document.createElement('img');
+        img.className = 'canvas-img';
+        img.alt = f.name;
+        el.appendChild(img);
+        getObjectUrl(f)
+          .then((u) => (img.src = u))
+          .catch(() => {});
+        return;
+      }
+      const heading = subpath?.replace(/^#/, '') || undefined;
+      el.innerHTML = `<a class="canvas-file-title" href="${noteHref(f.path, heading)}">${escapeHtml(f.name)}</a>`;
+      if (f.ext === 'md') {
+        const body = document.createElement('div');
+        body.className = 'markdown-body';
+        el.appendChild(body);
+        renderNoteInto(body, f, heading);
+      }
+    },
+  });
+}
+
 async function viewFile(path: string, heading: string, token: number): Promise<void> {
   const file = index?.get(path);
   if (!file || !index) {
@@ -358,8 +472,13 @@ async function viewFile(path: string, heading: string, token: number): Promise<v
     return;
   }
   setTitle(file.name);
-  highlightCurrent(file.ext === 'md' ? file.path : undefined);
+  highlightCurrent(file.ext === 'md' || file.ext === 'canvas' ? file.path : undefined);
   loading();
+
+  if (file.ext === 'canvas') {
+    await viewCanvas(file, token);
+    return;
+  }
 
   if (file.ext !== 'md') {
     const url = await getObjectUrl(file);
@@ -391,7 +510,8 @@ async function viewFile(path: string, heading: string, token: number): Promise<v
   const body = main.querySelector<HTMLElement>('.markdown-body')!;
   enhance(body);
   renderBacklinks(main.querySelector<HTMLElement>('.backlinks')!, file);
-  await Promise.all([fillImages(body), fillEmbeds(body)]);
+  renderOutline(main.querySelector<HTMLElement>('.note')!, body, file);
+  await Promise.all([fillImages(body), fillEmbeds(body), renderRich(body)]);
   if (token !== routeToken) return;
 
   if (heading) {
@@ -610,6 +730,9 @@ function viewSettings(message = ''): void {
 
 async function route(): Promise<void> {
   const token = ++routeToken;
+  canvasView?.destroy();
+  canvasView = null;
+  document.body.classList.remove('canvas-mode');
   revokeObjectUrls();
   setSidebar(false);
   const hash = location.hash.replace(/^#/, '') || '/';

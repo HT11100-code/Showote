@@ -807,3 +807,283 @@ summary.callout-title {
   flex-wrap: wrap;
   gap: 10px;
 }
+
+/* ---------- Outline (table of contents) ---------- */
+
+.outline-fab {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.outline-panel {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  z-index: 16;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+}
+
+.outline-head {
+  padding: 4px 12px 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.outline-panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.outline-panel button {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.outline-panel button:hover,
+.outline-panel button:active {
+  background: var(--bg-soft);
+}
+
+.outline-l1 button { padding-left: 24px; }
+.outline-l2 button { padding-left: 36px; font-size: 13.5px; }
+.outline-l3 button,
+.outline-l4 button,
+.outline-l5 button { padding-left: 48px; font-size: 13px; color: var(--muted); }
+
+/* ---------- Math ---------- */
+
+.math-block {
+  margin: 0 0 1em;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.math:not([data-done]) {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+.math-error {
+  color: var(--danger);
+}
+
+/* ---------- Mermaid ---------- */
+
+.mermaid-block {
+  margin: 0 0 1em;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  text-align: center;
+}
+
+.mermaid-block svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-block[data-state='pending'] pre,
+.mermaid-block[data-state='rendering'] pre {
+  opacity: 0.5;
+}
+
+.mermaid-block[data-state='error'] {
+  text-align: left;
+}
+
+.mermaid-error {
+  margin: 0 0 6px;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+/* ---------- Canvas ---------- */
+
+:root {
+  --canvas-edge: #8a8a96;
+  --canvas-bg-dot: rgba(120, 120, 135, 0.25);
+}
+
+body.canvas-mode #main {
+  max-width: none;
+  padding-bottom: 0;
+}
+
+.canvas-head .note-title {
+  margin-bottom: 0;
+}
+
+.canvas-hint {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.canvas-host {
+  position: relative;
+  height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - 140px);
+  min-height: 320px;
+  margin: 0 calc(-1 * max(18px, env(safe-area-inset-right))) 0 calc(-1 * max(18px, env(safe-area-inset-left)));
+  border-top: 1px solid var(--border);
+}
+
+.canvas-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  background-color: var(--bg-soft);
+  background-image: radial-gradient(var(--canvas-bg-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.canvas-viewport:active {
+  cursor: grabbing;
+}
+
+.canvas-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+
+.canvas-edges {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.canvas-edge {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.canvas-edge-label {
+  font-size: 15px;
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--bg-soft);
+  stroke-width: 6px;
+}
+
+.canvas-node {
+  --node-color: var(--border);
+  position: absolute;
+  overflow: hidden;
+  border: 2px solid var(--node-color);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 15px;
+}
+
+.canvas-node[style*='--node-color'] {
+  background: color-mix(in srgb, var(--node-color) 8%, var(--bg));
+}
+
+.canvas-group {
+  overflow: visible;
+  border-style: solid;
+  background: color-mix(in srgb, var(--node-color) 6%, transparent) !important;
+}
+
+.canvas-group-label {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: var(--node-color);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.canvas-node-content {
+  height: 100%;
+  overflow: hidden;
+  padding: 10px 14px;
+}
+
+.canvas-node-content.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+
+.canvas-file-title {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.canvas-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.canvas-file .canvas-node-content:has(.canvas-img) {
+  padding: 0;
+}
+
+.canvas-url {
+  word-break: break-all;
+}
+
+.canvas-controls {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+}
+
+.canvas-controls button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  font-weight: 600;
+  cursor: pointer;
+}
