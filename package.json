@@ -1,0 +1,29 @@
+{
+  "name": "showote",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Read-only web viewer for an Obsidian vault stored in a private GitHub repository",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.2",
+    "markdown-it": "^15.2.0",
+    "markdown-it-footnote": "^4.1.0",
+    "markdown-it-mark": "^4.0.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

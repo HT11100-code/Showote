@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#5b4bb7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Showote" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>Showote</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn" aria-label="ノート一覧">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+      </button>
+      <a href="#/" class="brand">Showote</a>
+      <div class="spacer"></div>
+      <button id="searchBtn" class="icon-btn" aria-label="検索">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+      </button>
+      <button id="refreshBtn" class="icon-btn" aria-label="最新の状態に更新">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
+      </button>
+    </header>
+    <div class="layout">
+      <nav id="sidebar" aria-label="ノート一覧">
+        <div id="tree"></div>
+        <div class="sidebar-foot">
+          <a href="#/">ホーム</a>
+          <a href="#/settings">設定</a>
+        </div>
+      </nav>
+      <div id="backdrop"></div>
+      <main id="main"></main>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
